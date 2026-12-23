@@ -62,7 +62,7 @@ VariantValue GetFieldValue(uint64_t objAddr, const char* propertyName);
 // Proactively scan ObjectDB for scripted nodes and probe ScriptInstance offset.
 // Called during init to discover the offset early, before any walk_instance call.
 // Ubel — 尤蓓爾 (Assassin Specialist) — Early script probe for GDScript member access
-void ProbeScriptInstanceEarly();
+void ProbeScriptInstanceEarly(uint64_t preferredObject = 0);
 
 // Result for ScriptInstance member address lookup
 struct ScriptMemberMatch {

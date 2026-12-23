@@ -1527,9 +1527,11 @@ static void EnsureModuleInfo() {
 // Allows retry on up to MAX_PROBE_ATTEMPTS different objects, since not all objects
 // have GDScript attached (e.g. Engine, InputMap are engine singletons without scripts).
 static std::atomic<int> s_probeAttempts{0};
+static std::recursive_mutex s_scriptProbeMutex;
 static constexpr int MAX_PROBE_ATTEMPTS = 60;
 
 static void ProbeScriptInstanceOffset(uint64_t objAddr) {
+    std::lock_guard lock(s_scriptProbeMutex);
     if (DynOff::bScriptInstanceProbed.load()) return; // Already found
 
     int attempt = s_probeAttempts.fetch_add(1);
@@ -2946,8 +2948,10 @@ VariantValue GetFieldValue(uint64_t objAddr, const char* propertyName) {
 // the ScriptInstance offset before any walk_instance call.
 // Ubel — 尤蓓爾 — Early script probe for GDScript member access
 // ============================================================
-void ProbeScriptInstanceEarly() {
+void ProbeScriptInstanceEarly(uint64_t preferredObject) {
+    std::lock_guard lock(s_scriptProbeMutex);
     if (DynOff::bScriptInstanceProbed.load()) return; // Already found
+    if (s_probeAttempts.load() >= MAX_PROBE_ATTEMPTS) return;
 
     Solitaer::Info("WALK", "=== Early ScriptInstance probe: scanning ObjectDB ===");
 
@@ -2955,6 +2959,11 @@ void ProbeScriptInstanceEarly() {
     struct Candidate { uint64_t addr; std::string className; };
     std::vector<Candidate> candidates;
     candidates.reserve(100);
+    // A node returned by FIND_NODE is a better candidate than an early,
+    // potentially incomplete ObjectDB classification in custom builds.
+    if (preferredObject && Zoltraak::IsReadable(preferredObject)) {
+        candidates.push_back({preferredObject, "requested node"});
+    }
 
     // Set of engine-only classes unlikely to have scripts attached
     static const char* engineSkip[] = {
@@ -2968,6 +2977,7 @@ void ProbeScriptInstanceEarly() {
 
     Ausetiese::ForEachEx([&](int /*index*/, uint64_t objAddr) {
         if (candidates.size() >= 100) return false; // enough candidates
+        if (objAddr == preferredObject) return true;
 
         std::string cls = Diagoldze::GetObjectClass(objAddr);
         if (cls.empty()) return true;
@@ -2993,9 +3003,8 @@ void ProbeScriptInstanceEarly() {
     int probed = 0;
     for (auto& c : candidates) {
         if (DynOff::bScriptInstanceProbed.load()) break; // Found!
+        if (s_probeAttempts.load() >= MAX_PROBE_ATTEMPTS) break;
 
-        // Reset attempt counter so ProbeScriptInstanceOffset doesn't refuse
-        // (it checks s_probeAttempts against MAX_PROBE_ATTEMPTS)
         ProbeScriptInstanceOffset(c.addr);
         probed++;
 

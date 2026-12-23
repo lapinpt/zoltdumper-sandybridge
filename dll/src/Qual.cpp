@@ -252,6 +252,13 @@ static void HandleGetMemberAddr() {
 
     // Step 1: Find object (reuse objectAddr if already set, otherwise search by class)
     uint64_t objAddr = g_zoltMailbox.objectAddr;
+    // Early init can run before SceneTree contains scripted nodes. Retry on
+    // the mailbox worker, not a second background writer of layout offsets.
+    // Existing probe budget bounds work; a successful early probe is untouched.
+    if (!DynOff::bScriptInstanceProbed.load() && Serie::GetRoot()) {
+        Solitaer::Info("PIPE", "Qual: deferred ScriptInstance probe after SceneTree ready");
+        Ubel::ProbeScriptInstanceEarly(objAddr);
+    }
     if (!objAddr && className[0] != '\0') {
         // Search by class name
         std::string target(className);
