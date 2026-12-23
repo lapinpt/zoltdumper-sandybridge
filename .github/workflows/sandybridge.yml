@@ -1,0 +1,41 @@
+name: Windows x64 SSE2 proxy
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pinned dependencies
+        shell: pwsh
+        run: |
+          git clone https://github.com/TsudaKageyu/minhook.git vendor/minhook
+          git -C vendor/minhook checkout c3fcafdc10146beb5919319d0683e44e3c30d537
+          git clone https://github.com/nlohmann/json.git vendor/nlohmann
+          git -C vendor/nlohmann checkout 65ee68451d8eb2b5f3a30b410476ab83deb3289b
+      - name: Build proxy
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 -DBUILD_PROXY_DLL=ON -DPROXY_TARGET=winmm
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release --target ZoltDumper_Proxy --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Validate binary
+        shell: pwsh
+        run: |
+          python -m pip install pefile iced-x86
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory artifact | Out-Null
+          Copy-Item build/dll/Release/winmm.dll artifact/
+          python scripts/audit-sse2.py artifact/winmm.dll dll/src/ProxyWinmm.def > artifact/audit.txt
+          if ($LASTEXITCODE) { Get-Content artifact/audit.txt; exit $LASTEXITCODE }
+          Get-Content artifact/audit.txt
+          Get-FileHash artifact/winmm.dll -Algorithm SHA256 | Format-List | Out-File artifact/SHA256.txt
+          Copy-Item LICENSE artifact/
+          git rev-parse HEAD | Out-File artifact/source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winmm-sandybridge-x64
+          path: artifact/
+          if-no-files-found: error

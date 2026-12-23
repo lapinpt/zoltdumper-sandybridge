@@ -157,7 +157,7 @@ if(MSVC)
         /W4
         /permissive-
         /EHa            # Enable SEH exceptions for __try/__except
-        /arch:AVX2      # AVX2 instruction set optimization
+        /arch:SSE2      # x64 baseline, including Sandy Bridge
         /favor:blend    # Blend optimization for modern CPUs
     )
 endif()
@@ -255,7 +255,7 @@ if(BUILD_PROXY_DLL)
         string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
         # Apply C/CXX flags only (not to MASM .asm files)
         target_compile_options(ZoltDumper_Proxy PRIVATE
-            $<$<COMPILE_LANGUAGE:C,CXX>:/utf-8 /W4 /permissive- /EHa /arch:AVX2 /favor:blend>
+            $<$<COMPILE_LANGUAGE:C,CXX>:/utf-8 /W4 /permissive- /EHa /arch:SSE2 /favor:blend>
         )
     endif()
 
